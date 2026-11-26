@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>TONE DAYS — 筋トレと食事の記録帳</title>
+  <meta name="theme-color" content="#fbfcfa">
+  <meta name="description" content="筋トレ、食事、からだの変化をひとつの記録帳に。">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <meta name="referrer" content="no-referrer">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ja_JP">
+  <meta property="og:site_name" content="TONE DAYS">
+  <meta property="og:title" content="TONE DAYS">
+  <meta property="og:description" content="筋トレ、食事、からだの変化をひとつの記録帳に。">
+  <meta property="og:image" content="https://kou-no1.github.io/tone-days/social-card.png">
+  <meta property="og:image:alt" content="TONE DAYS 筋トレと食事の記録帳">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="TONE DAYS">
+  <meta name="twitter:description" content="筋トレ、食事、からだの変化をひとつの記録帳に。">
+  <meta name="twitter:image" content="https://kou-no1.github.io/tone-days/social-card.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="TONE DAYS">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./releases/4438fa2739c809a73c166768285c361540a6db0c/brand.css"><link rel="stylesheet" href="./releases/4438fa2739c809a73c166768285c361540a6db0c/styles.css"><link rel="stylesheet" href="./releases/4438fa2739c809a73c166768285c361540a6db0c/layout.css">
+  <link rel="canonical" href="https://kou-no1.github.io/tone-days/">
+  <meta property="og:url" content="https://kou-no1.github.io/tone-days/">
+</head>
+<body>
+  <div id="app"></div>
+  <dialog id="modal" aria-labelledby="modal-title"></dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <div id="celebration" role="status" aria-live="polite"></div>
+  <noscript>TONE DAYSを使うにはJavaScriptを有効にしてください。</noscript>
+  <script>
+    (() => {
+      let failed = false, changed = false;
+      const workers = navigator.serviceWorker;
+      if (workers?.controller) {
+        workers.addEventListener('controllerchange', () => {
+          changed = true;
+          if (failed) location.reload();
+        });
+        // Even if the module graph fails, a previously installed app can recover its complete cache.
+        workers.register('./sw.js').catch(() => {});
+      }
+      document.addEventListener('error', event => {
+        if (event.target.id !== 'app-module') return;
+        failed = true;
+        if (changed) { location.reload(); return; }
+        const app = document.getElementById('app');
+        const retry = document.createElement('button');
+        retry.textContent = '再読み込み';
+        retry.onclick = () => location.reload();
+        app.replaceChildren('起動に必要なファイルを取得できませんでした。', retry);
+      }, true);
+    })();
+  </script>
+  <script type="module" src="./releases/4438fa2739c809a73c166768285c361540a6db0c/app.js" id="app-module"></script>
+</body>
+</html>
