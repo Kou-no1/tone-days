@@ -1,6 +1,6 @@
 const scope = self.registration.scope;
 const prefix = `tone-days:${scope}:`;
-const revision = '4438fa2739c809a73c166768285c361540a6db0c';
+const revision = '79836718a31e3c5744f04743aa2a366addee3d6a';
 const packaged = /^[0-9a-f]{40}$/.test(revision);
 const releasePrefix = scope+'releases/';
 const releaseRoot = packaged ? releasePrefix+revision+'/' : scope;
