@@ -21,7 +21,7 @@ function workoutLines(state, day) {
     const load = exercise?.id === 'cable-fly' ? '片側の表示重量' : LOAD_LABELS[exercise?.load] ?? '記録重量';
     const sets = done.map(set => {
       const weight = fmt(fromKg(set.kg, unit), 2);
-      const detail = setDetails(set, weight, unit, load);
+      const detail = setDetails(set, weight, unit, load, exercise?.load);
       return set.rpe == null ? detail : `${detail} RPE ${fmt(set.rpe, 2)}`;
     });
     lines.push(`・${exercise?.name ?? '種目名不明'}　${done.length}セット：${sets.join('、')}`);

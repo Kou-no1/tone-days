@@ -13,21 +13,22 @@ function suggestedExercise(name, candidates) {
   return sameAlias.length === 1 ? sameAlias[0].id : '';
 }
 
-function recordSample(row) {
+function recordSample(row, nativeBodyweight) {
   const set = row.set;
   const status = [set.completed ? '完了' : '未完了'];
   let detail;
   if (row.type === 'cardio') {
     detail = cardioDetails(set);
   } else {
-    detail = `${row.needsBodyweight ? '追加重量なし（自重）' : fmt(set.kg, 6)+' kg'} × ${set.reps}回`;
+    const isBodyweight = row.needsBodyweight || row.explicitBodyweight || (nativeBodyweight && set.kg === 0);
+    detail = `${isBodyweight ? '自重' : fmt(set.kg, 6)+' kg'} × ${set.reps}回`;
     status.push(set.kind === 'warmup' ? 'ウォームアップ' : 'メイン', set.assisted ? '補助あり' : '補助なし');
     if (set.rpe != null) status.push('RPE '+set.rpe);
   }
   return `${row.date}　${row.name}　${detail}（${status.join('・')}）`;
 }
 
-function setupRecordPreview(form, rows) {
+function setupRecordPreview(form, rows, isNativeBodyweight) {
   const label = form.querySelector('[data-preview-range]');
   const list = form.querySelector('[data-preview-list]');
   const toggle = form.querySelector('[data-preview-all]');
@@ -42,7 +43,7 @@ function setupRecordPreview(form, rows) {
     list.start = start+1;
     list.replaceChildren(...rows.slice(start,end).map(row => {
       const item = document.createElement('li');
-      item.textContent = recordSample(row);
+      item.textContent = recordSample(row,isNativeBodyweight(row.name));
       return item;
     }));
     toggle.parentElement.hidden = rows.length <= 3;
@@ -56,12 +57,14 @@ function setupRecordPreview(form, rows) {
   previous.addEventListener('click', () => { page--; draw(); });
   next.addEventListener('click', () => { page++; draw(); });
   draw();
+  return draw;
 }
 
 export function openWorkoutImport({openDialog, modal, h, bindForm, catalog, onMerge}) {
   let inputText = '';
   let skip = '__skip_workout__';
   const knownIds = new Set(catalog.map(ex => ex.id));
+  const bodyweightIds = new Set(catalog.filter(ex => ex.load === 'body').map(ex => ex.id));
   while (knownIds.has(skip)) skip += '_';
 
   function sourceDialog() {
@@ -208,7 +211,14 @@ export function openWorkoutImport({openDialog, modal, h, bindForm, catalog, onMe
             : '<button type="submit" class="button primary" data-import-workouts>記録に追加</button>'}</div>
       </form>`);
     const form = modal.querySelector('#workout-import-map');
-    setupRecordPreview(form,parsed.rows);
+    const selected = new Map(mapping);
+    const choices = form.querySelectorAll('select[data-map-source]');
+    for (const choice of choices) selected.set(choice.dataset.mapSource,choice.value);
+    const refreshPreview = setupRecordPreview(form,parsed.rows,name => bodyweightIds.has(selected.get(name)));
+    for (const choice of choices) choice.addEventListener('change', () => {
+      selected.set(choice.dataset.mapSource,choice.value);
+      refreshPreview();
+    });
     function remember(data) {
       sources.forEach((source,index) => {
         const choice = data.get('map-'+index);

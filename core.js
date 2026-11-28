@@ -75,25 +75,32 @@ export const cloneExercise = e => ({...e,id:uid(),sets:e.sets.map(cloneSet)});
 export function allSets(state) {
   return Object.entries(state.workouts).flatMap(([date,w])=>w.exercises.flatMap(e=>e.sets.map(s=>({...s,date,exerciseId:e.exerciseId,instanceId:e.id}))));
 }
-function bodyweightExerciseIds(state) {
-  return new Set([...EXERCISES, ...state.customExercises]
-    .filter(exercise => exercise.load === 'body').map(exercise => exercise.id));
+function exerciseLoads(state) {
+  return new Map([...EXERCISES, ...state.customExercises].map(exercise => [exercise.id, exercise.load]));
 }
-function canSetRecord(set, bodyweight) {
-  // Older versions allowed clearing the weight of a completed machine/weighted set.
-  // Keep the source editable, but zero added load is a valid PR only for bodyweight exercises.
-  return eligible(set) && (set.kg > 0 || bodyweight);
+export function isBodyweightSet(set, exerciseLoad) {
+  return set.kg === 0 && (exerciseLoad === 'body' || set.bodyweight === true);
+}
+function canSetRecord(set, exerciseLoad) {
+  // Older weighted records may contain a cleared weight. Only an explicit choice gives zero a new meaning.
+  return eligible(set) && (set.kg > 0 || isBodyweightSet(set, exerciseLoad));
+}
+export function isRecordImprovement(set, prior, exerciseLoad) {
+  if (!canSetRecord(set, exerciseLoad)) return false;
+  if (!prior || set.kg > prior.kg + EPS) return true;
+  const countsReps = exerciseLoad === 'body' || (isBodyweightSet(set, exerciseLoad) && prior.kg === 0);
+  return countsReps && Math.abs(set.kg - prior.kg) <= EPS && set.reps > prior.reps;
 }
 function preferredRecord(set, best) {
   return !best || set.reps > best.reps || (set.reps === best.reps && set.date >= best.date);
 }
-function addRecordCandidates(ranks, date, entries, bodyweightIds, exerciseIds) {
+function addRecordCandidates(ranks, date, entries, loads, exerciseIds) {
   for (const entry of entries) {
     const id = entry.exerciseId;
     if (exerciseIds && !exerciseIds.has(id)) continue;
-    const bodyweight = bodyweightIds.has(id);
+    const load = loads.get(id);
     for (const set of entry.sets) {
-      if (!canSetRecord(set, bodyweight)) continue;
+      if (!canSetRecord(set, load)) continue;
       if (!ranks.has(id)) ranks.set(id, {maxKg:set.kg, peers:new Map()});
       const rank = ranks.get(id);
       if (rank.maxKg - set.kg > EPS) continue;
@@ -121,9 +128,9 @@ function bestRecord(rank) {
 }
 export function records(state) {
   const ranks = new Map();
-  const bodyweightIds = bodyweightExerciseIds(state);
+  const loads = exerciseLoads(state);
   for (const [date, workout] of Object.entries(state.workouts)) {
-    addRecordCandidates(ranks, date, workout.exercises, bodyweightIds);
+    addRecordCandidates(ranks, date, workout.exercises, loads);
   }
   const out = Object.create(null);
   for (const [id, rank] of ranks) out[id] = bestRecord(rank);
@@ -136,9 +143,9 @@ function countRecordUpdates(state, sortedDays) {
   }
   if (!exerciseIds.size) return 0;
   const prior = new Map();
-  const bodyweightIds = bodyweightExerciseIds(state);
+  const loads = exerciseLoads(state);
   for (const [date, workout] of Object.entries(state.workouts)) {
-    if (date < sortedDays[0]) addRecordCandidates(prior, date, workout.exercises, bodyweightIds, exerciseIds);
+    if (date < sortedDays[0]) addRecordCandidates(prior, date, workout.exercises, loads, exerciseIds);
   }
   const updated = new Set();
   for (const day of sortedDays) {
@@ -146,15 +153,13 @@ function countRecordUpdates(state, sortedDays) {
     for (const {exerciseId, sets} of entries) {
       const rank = prior.get(exerciseId);
       if (!rank || updated.has(exerciseId)) continue;
-      const bodyweight = bodyweightIds.has(exerciseId);
-      const bestReps = bodyweight ? bestRecord(rank).reps : 0;
-      if (sets.some(set => canSetRecord(set, bodyweight) &&
-        (set.kg > rank.maxKg + EPS || (bodyweight && set.kg >= rank.maxKg - EPS && set.reps > bestReps)))) {
+      const before = {kg:rank.maxKg, reps:bestRecord(rank).reps};
+      if (sets.some(set => isRecordImprovement(set, before, loads.get(exerciseId)))) {
         updated.add(exerciseId);
       }
     }
     // The full day's sets become eligible as a baseline only on later days.
-    if (day !== sortedDays.at(-1)) addRecordCandidates(prior, day, entries, bodyweightIds, exerciseIds);
+    if (day !== sortedDays.at(-1)) addRecordCandidates(prior, day, entries, loads, exerciseIds);
   }
   return updated.size;
 }
@@ -339,10 +344,12 @@ export function validateState(input,exerciseIds=[]) {
           }
         }
         if (isCardioExercise(e.exerciseId)) {
-          const hasStrengthFields = ['kg','reps','kind','assisted','rpe'].some(key => Object.hasOwn(set, key));
+          const hasStrengthFields = ['kg','reps','kind','assisted','rpe','bodyweight'].some(key => Object.hasOwn(set, key));
           if (hasStrengthFields || !CARDIO_FIELDS.every(field => validCardioValue(field, set[field.key]))) {
             bad('有酸素運動の記録が正しくありません。');
           }
+        } else if (Object.hasOwn(set,'bodyweight') && (set.bodyweight !== true || set.kg !== 0)) {
+          bad('自重セットには追加重量0を指定してください。');
         } else if (CARDIO_FIELDS.some(field => Object.hasOwn(set, field.key)) || !num(set.kg,0,5000) || !Number.isInteger(set.reps) || !num(set.reps,1,999) || !['work','warmup'].includes(set.kind) || typeof set.assisted!=='boolean' || !(set.rpe==null||num(set.rpe,1,10))) {
           bad('重量・回数・セットの値が正しくありません。');
         }

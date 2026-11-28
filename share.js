@@ -1,5 +1,5 @@
 import { BRAND } from './brand.js';
-import { allSets, bodyMeasurementAsOf, cardioDetails, compareBodyMeasurements, fmt, fromKg } from './core.js';
+import { allSets, bodyMeasurementAsOf, cardioDetails, compareBodyMeasurements, fmt, fromKg, isBodyweightSet } from './core.js';
 import { workoutCsvSetId } from './workout-import.js';
 
 function workoutCounts(strength, cardio) {
@@ -110,7 +110,7 @@ export function workoutCsv(state, getExercise, loadLabel) {
     } else {
       rows.push([...common, set.kg, fromKg(set.kg,'lbs'), set.reps, status,
         set.kind === 'work' ? 'メイン' : 'ウォームアップ', set.assisted ? 'あり' : 'なし',
-        set.rpe, loadLabel(exercise), '', '', '', '', '', '', csvId]);
+        set.rpe, isBodyweightSet(set,exercise.load) ? '自重' : loadLabel(exercise), '', '', '', '', '', '', csvId]);
     }
   }
   function cell(value) {
@@ -129,12 +129,14 @@ export function currentWeightLabel(measurements, today, now) {
   return latest ? `現在 ${fmt(latest.kg)} kg` : '現在の体重は未記録';
 }
 
-export function setDetails(set, weight, unit, load) {
-  const qualifiers = weight == null ? [] : [load];
+export function setDetails(set, weight, unit, load, exerciseLoad) {
+  const bodyweight = isBodyweightSet(set,exerciseLoad);
+  const qualifiers = weight != null && !bodyweight ? [load] : [];
   if (set.kind === 'warmup') qualifiers.push('ウォームアップ');
   if (set.assisted) qualifiers.push('補助あり');
   const reps = `${set.reps} 回`;
-  return (weight == null ? reps : `${weight} ${unit} × ${reps}`)+(qualifiers.length ? '（'+qualifiers.join('・')+'）' : '');
+  const displayWeight = bodyweight ? '自重' : `${weight} ${unit}`;
+  return (weight == null ? reps : `${displayWeight} × ${reps}`)+(qualifiers.length ? '（'+qualifiers.join('・')+'）' : '');
 }
 
 export function planNutritionLines(plan) {

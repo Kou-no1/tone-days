@@ -162,7 +162,9 @@ function parseSet(row,line) {
   const assisted = flag(row.assisted,['あり','補助あり','true','1','yes'],['なし','補助なし','false','0','no'],false,line,'補助');
   const rpe = row.rpe ? readNumber(row.rpe,'RPE',line) : null;
   if (rpe !== null && (rpe < 1 || rpe > 10)) fail(line,'RPEは1～10です。');
-  return {type:'strength', needsBodyweight:kg === null, set:{kg:kg ?? 0,reps,completed,kind:warmup?'warmup':'work',assisted,rpe}};
+  const explicitBodyweight = kg === 0 && normalize(row.loadLabel ?? '') === '自重';
+  return {type:'strength', needsBodyweight:kg === null, explicitBodyweight,
+    set:{kg:kg ?? 0,reps,completed,kind:warmup?'warmup':'work',assisted,rpe}};
 }
 
 export function parseWorkoutImport(input) {
@@ -215,9 +217,12 @@ export function parseWorkoutImport(input) {
   return {rows,sources:[...sources.values()],ignoredColumns};
 }
 
-function setSignature(set) {
+function setSignature(set, exerciseLoad) {
   const fields = Object.hasOwn(set, 'minutes') ? CARDIO_FIELDS.map(field => field.key) : ['kg','reps','kind','assisted','rpe'];
-  return JSON.stringify([set.completed,...fields.map(key => set[key] ?? null)]);
+  const values = [set.completed,...fields.map(key => set[key] ?? null)];
+  // Keep all existing receipts valid. Only the new explicit zero needs an extra value.
+  if (exerciseLoad !== 'body' && set.bodyweight === true && set.kg === 0) values.push('自重');
+  return JSON.stringify(values);
 }
 
 export function mergeWorkoutImport(state, parsed, mapping, catalog) {
@@ -232,8 +237,9 @@ export function mergeWorkoutImport(state, parsed, mapping, catalog) {
     if (!exercise || (exercise.load === 'cardio') !== (row.type === 'cardio')) fail(row.line,'取り込み先の種目の種類が一致しません。');
     if (row.needsBodyweight && exercise.load !== 'body') fail(row.line,'重量が空欄です。自重種目を選ぶか重量を入力してください。');
     const key = JSON.stringify([row.date,id]);
-    if (!groups.has(key)) groups.set(key,{id,date:row.date,menu:row.menu,rows:[]});
-    groups.get(key).rows.push(row);
+    if (!groups.has(key)) groups.set(key,{id,date:row.date,menu:row.menu,load:exercise.load,rows:[]});
+    const set = row.explicitBodyweight && exercise.load !== 'body' ? {...row.set,bodyweight:true} : row.set;
+    groups.get(key).rows.push({...row,set});
   }
   // Work on a separate state. A rejected row, failed validation or cancelled preview cannot alter the journal.
   const next = structuredClone(state);
@@ -248,13 +254,13 @@ export function mergeWorkoutImport(state, parsed, mapping, catalog) {
       }
     }
   }
-  for (const {id,date,menu,rows} of groups.values()) {
+  for (const {id,date,menu,load,rows} of groups.values()) {
     const workout = next.workouts[date] ??= {title:menu || 'WORKOUT',note:'',exercises:[]};
     const matching = workout.exercises.filter(entry => entry.exerciseId === id);
     let destination = matching[0];
     const occurrence = new Map();
     const incoming = rows.map(row => {
-      const signature = setSignature(row.set);
+      const signature = setSignature(row.set,load);
       const key = JSON.stringify([row.name,signature]);
       const n = (occurrence.get(key) ?? 0) + 1;
       occurrence.set(key,n);
@@ -280,7 +286,7 @@ export function mergeWorkoutImport(state, parsed, mapping, catalog) {
         imported.add(receipt);
         continue;
       }
-      const signature = setSignature(set);
+      const signature = setSignature(set,load);
       if (!existing.has(signature)) existing.set(signature,[]);
       existing.get(signature).push(set);
     }
